@@ -2,6 +2,7 @@
 #define __PACKET_H__
 
 #include <assert.h>
+#include <stddef.h>
 #include <stdatomic.h>
 #include <stdint.h>
 
@@ -32,6 +33,14 @@ struct packet {
 	unsigned char wshdr[4];
 	unsigned char data[];
 };
+
+/*
+ * packet_send_ws() sends the header and the payload as a single buffer, which
+ * only works if the header (at most sizeof wshdr bytes) ends exactly where data[] starts.
+ */
+_Static_assert(sizeof(((struct packet *)0)->wshdr) == 4
+    && offsetof(struct packet, data) == offsetof(struct packet, wshdr) + sizeof(((struct packet *)0)->wshdr),
+    "struct packet: wshdr must be right before data");
 
 struct caster_state;
 struct packet *packet_new(size_t len_raw);
