@@ -26,7 +26,7 @@
 <pre id="status">Not connected</pre>
 
 <script>
-var ws = null, bytes = 0, messages = 0, types = {}, retry = 0, timer = null;
+var ws = null, bytes = 0, messages = 0, types = {}, retry = 0, timer = null, ggatimer = null;
 var $ = function(id) { return document.getElementById(id); };
 
 function show() {
@@ -36,7 +36,9 @@ function show() {
 }
 
 function connect() {
-	var url = $("url").value.replace(/\/*$/, "/") + $("mountpoint").value;
+	// A click on Connect replaces a pending automatic reconnection.
+	clearTimeout(timer);
+	var url = $("url").value.replace(/\/*$/, "/") + encodeURIComponent($("mountpoint").value);
 	bytes = messages = 0;
 	types = {};
 	// The "ntrip" subprotocol is optional: the caster accepts it but does not need it.
@@ -47,8 +49,10 @@ function connect() {
 		retry = 0;
 		$("connect").disabled = true;
 		$("disconnect").disabled = $("sendgga").disabled = false;
-		// Send the position now if the field is filled: needed for the NEAR mountpoints.
+		// Send the position now if the field is filled: needed for the NEAR mountpoints,
+		// then regularly, as the nearest base is recomputed when the position changes.
 		sendgga();
+		ggatimer = setInterval(sendgga, 10000);
 	};
 	ws.onmessage = function(e) {
 		var b = new Uint8Array(e.data);
@@ -63,8 +67,11 @@ function connect() {
 	};
 	ws.onclose = function() {
 		ws = null;
+		clearInterval(ggatimer);
 		$("connect").disabled = false;
-		$("disconnect").disabled = $("sendgga").disabled = true;
+		// Disconnect stays available while a reconnection is pending, to stop it.
+		$("disconnect").disabled = (timer === null);
+		$("sendgga").disabled = true;
 		show();
 		// The caster closes the connection when the source goes away: reconnect with a growing delay.
 		if (timer !== null) {
@@ -81,7 +88,14 @@ function sendgga() {
 }
 
 $("connect").onclick = function() { timer = 0; connect(); };
-$("disconnect").onclick = function() { clearTimeout(timer); timer = null; ws.close(); };
+$("disconnect").onclick = function() {
+	clearTimeout(timer);
+	timer = null;
+	if (ws)
+		ws.close();
+	else
+		$("disconnect").disabled = true;
+};
 $("sendgga").onclick = sendgga;
 </script>
 </body>
