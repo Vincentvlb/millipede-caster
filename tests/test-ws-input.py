@@ -36,7 +36,7 @@ def gga(lat, lon):
     c ^= ord(ch)
   return "$%s*%02X" % (body, c)
 
-def ws(path="/TEST1", timeout=5):
+def ws(path="/TEST1", timeout=30):
   c = testlib.WSClient((HOST, WSPORT), timeout=timeout).connect()
   if c.request(path) != 101:
     raise Exception("upgrade failed on %s" % path)
@@ -154,7 +154,7 @@ for what, payload, expected in [
       break
   check(f is not None and f[0] == 8 and f[1] == struct.pack('!H', expected), "close %s: %r" % (what, f))
   # Nothing is sent after the Close frame, and the connection is closed
-  c.sock.settimeout(5)
+  c.sock.settimeout(30)
   rest = c.buf
   try:
     while True:

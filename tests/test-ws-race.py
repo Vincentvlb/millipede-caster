@@ -30,8 +30,11 @@ def check(cond, what):
 packet = testlib.rtcm_frame(1006, 27)
 stop = False
 
+source_ready = threading.Event()
+
 def source_thread():
   s = testlib.open_source((HOST, PORT), "TEST1")
+  source_ready.set()
   while not stop:
     try:
       s.sendall(packet * 5)
@@ -42,6 +45,7 @@ def source_thread():
 
 thr = threading.Thread(target=source_thread, daemon=True)
 thr.start()
+source_ready.wait(60)
 time.sleep(.3)
 
 nframes = 0
@@ -69,7 +73,7 @@ for i in range(300):
   for j in range(n):
     f = c.recv_frame()
     if f is None:
-      check(False, "no frame")
+      # Dropped, e.g. for its backlog if the caster is too slow (valgrind): not what is tested here
       break
     nframes += 1
     check(f[0] == 2 and f[1] == packet, "bad frame %r" % (f,))

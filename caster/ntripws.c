@@ -347,6 +347,7 @@ int ntripws_send_handshake(struct ntrip_state *st, struct evbuffer *output) {
 
 /*
  * Send a Close frame (code only, no reason) and wait for the output to drain
+ * (not counted in sent_bytes, which is updated without lock by packet_send())
  * before closing the connection.
  *
  * Whatever the client sends after that is ignored, and a short read timeout
@@ -367,7 +368,6 @@ static void ntripws_close(struct ntrip_state *st, unsigned short code) {
 		ntrip_set_state(st, NTRIP_FORCE_CLOSE);
 		return;
 	}
-	st->sent_bytes += sizeof frame;
 	atomic_store_explicit(&st->ws, WS_CLOSING, memory_order_release);
 	bufferevent_set_timeouts(st->bev, &read_timeout, &write_timeout);
 	ntrip_set_state(st, NTRIP_WAIT_CLOSE);
@@ -449,7 +449,6 @@ int ntripws_input(struct ntrip_state *st) {
 				ntripws_close(st, NTRIPWS_CLOSE_INTERNAL);
 				return 0;
 			}
-			st->sent_bytes += hlen + f.len;
 			break;
 		}
 		case NTRIPWS_OP_PONG:
