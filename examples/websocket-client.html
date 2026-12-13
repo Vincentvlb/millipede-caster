@@ -43,12 +43,14 @@ function connect() {
 	types = {};
 	// The "ntrip" subprotocol is optional: the caster accepts it but does not need it.
 	ws = new WebSocket(url, "ntrip");
+	// No second connection while this one is connecting or open.
+	$("connect").disabled = true;
+	$("disconnect").disabled = false;
 	// Each message is exactly one RTCM packet.
 	ws.binaryType = "arraybuffer";
 	ws.onopen = function() {
 		retry = 0;
-		$("connect").disabled = true;
-		$("disconnect").disabled = $("sendgga").disabled = false;
+		$("sendgga").disabled = false;
 		// Send the position now if the field is filled: needed for the NEAR mountpoints,
 		// then regularly, as the nearest base is recomputed when the position changes.
 		sendgga();
