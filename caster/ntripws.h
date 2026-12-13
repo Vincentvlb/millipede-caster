@@ -80,6 +80,6 @@ struct evbuffer;
 int ntripws_header(struct ntrip_state *st, struct config *config, const char *key, const char *value);
 int ntripws_request(struct ntrip_state *st, struct evkeyvalq *opt_headers);
 int ntripws_send_handshake(struct ntrip_state *st, struct evbuffer *output);
-int ntripws_input(struct ntrip_state *st);
+void ntripws_input(struct ntrip_state *st);
 
 #endif

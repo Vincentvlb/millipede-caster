@@ -387,7 +387,7 @@ static void ntripws_close(struct ntrip_state *st, unsigned short code) {
  *
  * Required lock: ntrip_state
  */
-int ntripws_input(struct ntrip_state *st) {
+void ntripws_input(struct ntrip_state *st) {
 	struct evbuffer *input = st->input;
 	struct evbuffer *output = bufferevent_get_output(st->bev);
 	struct ntripws_frame f;
@@ -433,7 +433,7 @@ int ntripws_input(struct ntrip_state *st) {
 		case NTRIPWS_OP_BINARY:
 			if (!ntripws_text_valid(msg, f.len)) {
 				ntripws_close(st, NTRIPWS_CLOSE_BAD_DATA);
-				return 0;
+				return;
 			}
 			/* Drop the end of line, if any */
 			size_t msglen = f.len;
@@ -449,7 +449,7 @@ int ntripws_input(struct ntrip_state *st) {
 			memcpy(pong + hlen, msg, f.len);
 			if (evbuffer_add(output, pong, hlen + f.len) < 0) {
 				ntripws_close(st, NTRIPWS_CLOSE_INTERNAL);
-				return 0;
+				return;
 			}
 			break;
 		}
@@ -467,9 +467,8 @@ int ntripws_input(struct ntrip_state *st) {
 					code = NTRIPWS_CLOSE_PROTOCOL;
 			}
 			ntripws_close(st, code);
-			return 0;
+			return;
 		}
 		evbuffer_drain(input, f.hdrlen + f.len);
 	}
-	return 0;
 }
