@@ -1,4 +1,3 @@
-#include <ctype.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -24,9 +23,11 @@ static const char ws_guid[] = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 int ntripws_key_valid(const char *key) {
 	if (strlen(key) != 24 || key[22] != '=' || key[23] != '=')
 		return 0;
-	for (int i = 0; i < 22; i++)
-		if (!isalnum((unsigned char)key[i]) && key[i] != '+' && key[i] != '/')
+	for (int i = 0; i < 22; i++) {
+		char c = key[i];
+		if (!(c >= 'A' && c <= 'Z') && !(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9') && c != '+' && c != '/')
 			return 0;
+	}
 	/* The last character of 16 bytes only carries 2 significant bits */
 	return strchr("AQgw", key[21]) != NULL;
 }
@@ -55,13 +56,13 @@ int ntripws_token_match(const char *list, const char *token) {
 	const char *p = list;
 
 	while (*p) {
-		while (*p == ',' || isspace((unsigned char)*p))
+		while (*p == ',' || *p == ' ' || *p == '\t')
 			p++;
 		const char *start = p;
 		while (*p && *p != ',')
 			p++;
 		const char *end = p;
-		while (end > start && isspace((unsigned char)end[-1]))
+		while (end > start && (end[-1] == ' ' || end[-1] == '\t'))
 			end--;
 		if ((size_t)(end - start) == len && !strncasecmp(start, token, len))
 			return 1;
