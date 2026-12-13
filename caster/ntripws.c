@@ -191,6 +191,39 @@ int ntripws_text_valid(const char *s, size_t len) {
 }
 
 /*
+ * Check that a string is valid UTF-8 (RFC 3629): no overlong form, no surrogate,
+ * nothing above U+10FFFF. Used for the reason of a Close frame.
+ */
+int ntripws_utf8_valid(const char *s, size_t len) {
+	const unsigned char *p = (const unsigned char *)s, *end = p + len;
+
+	while (p < end) {
+		unsigned c = *p++, cp, min;
+		int n;
+		if (c < 0x80)
+			continue;
+		else if (c >= 0xc2 && c <= 0xdf) {
+			n = 1; cp = c & 0x1f; min = 0x80;
+		} else if (c >= 0xe0 && c <= 0xef) {
+			n = 2; cp = c & 0x0f; min = 0x800;
+		} else if (c >= 0xf0 && c <= 0xf4) {
+			n = 3; cp = c & 0x07; min = 0x10000;
+		} else
+			return 0;
+		if (end - p < n)
+			return 0;
+		while (n--) {
+			if ((*p & 0xc0) != 0x80)
+				return 0;
+			cp = cp << 6 | (*p++ & 0x3f);
+		}
+		if (cp < min || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff))
+			return 0;
+	}
+	return 1;
+}
+
+/*
  * Check a close code received from a client against the codes
  * which can be sent on the wire (RFC 6455 section 7.4).
  */
@@ -462,9 +495,11 @@ void ntripws_input(struct ntrip_state *st) {
 				code = NTRIPWS_CLOSE_PROTOCOL;
 			else {
 				code = (unsigned char)msg[0] << 8 | (unsigned char)msg[1];
-				/* The reason, if any, is not sent back */
+				/* The reason, if any, is not sent back, but it must be UTF-8 (RFC 6455 section 5.5.1) */
 				if (!ntripws_close_code_valid(code))
 					code = NTRIPWS_CLOSE_PROTOCOL;
+				else if (f.len > 2 && !ntripws_utf8_valid(msg + 2, f.len - 2))
+					code = NTRIPWS_CLOSE_BAD_DATA;
 			}
 			ntripws_close(st, code);
 			return;

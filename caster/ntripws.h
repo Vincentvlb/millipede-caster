@@ -69,6 +69,7 @@ size_t ntripws_header_len(size_t len);
 int ntripws_parse_header(const unsigned char *p, size_t avail, struct ntripws_frame *f, unsigned short *close_code);
 void ntripws_unmask(char *dst, const unsigned char *src, size_t len, const unsigned char mask[4]);
 int ntripws_text_valid(const char *s, size_t len);
+int ntripws_utf8_valid(const char *s, size_t len);
 int ntripws_close_code_valid(unsigned short code);
 size_t ntripws_control_header(unsigned char *hdr, enum ntripws_opcode opcode, size_t len);
 
