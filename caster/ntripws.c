@@ -346,12 +346,13 @@ int ntripws_send_handshake(struct ntrip_state *st, struct evbuffer *output) {
 }
 
 /*
- * Send a Close frame (code only, no reason) and wait for the output to drain
- * (not counted in sent_bytes, which is updated without lock by packet_send())
- * before closing the connection.
+ * Send a Close frame (code only, no reason) and close the connection once the output
+ * is flushed (see ntripsrv_writecb()): the client is not waited for.
  *
- * Whatever the client sends after that is ignored, and a short read timeout
- * limits how long we wait for the client to close the connection.
+ * Whatever the client sends after that is ignored. The short read timeout only
+ * bounds how long a client which doesn't read can keep us waiting for the output to drain.
+ *
+ * (not counted in sent_bytes, which is updated without lock by packet_send())
  *
  * Required lock: ntrip_state
  */
