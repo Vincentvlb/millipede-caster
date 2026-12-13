@@ -83,9 +83,9 @@ thr.join(5)
 check(nframes > 150, "frames received: %d" % nframes)
 
 # The caster is still alive and serves a clean client
-source = testlib.open_source((HOST, PORT), "TEST1")
+source = testlib.open_source((HOST, PORT), "C77")
 c = testlib.WSClient((HOST, WSPORT)).connect()
-check(c.request("/TEST1") == 101, "upgrade after the race")
+check(c.request("/C77") == 101, "upgrade after the race")
 source.sendall(packet)
 f = c.recv_frame()
 check(f == (2, packet), "frame after the race")

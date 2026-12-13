@@ -346,11 +346,129 @@ int ntripws_send_handshake(struct ntrip_state *st, struct evbuffer *output) {
 }
 
 /*
- * Process data received from a WebSocket client.
+ * Send a Close frame (code only, no reason) and wait for the output to drain
+ * before closing the connection.
+ *
+ * Whatever the client sends after that is ignored, and a short read timeout
+ * limits how long we wait for the client to close the connection.
+ *
+ * Required lock: ntrip_state
+ */
+static void ntripws_close(struct ntrip_state *st, unsigned short code) {
+	unsigned char frame[4];
+	struct timeval read_timeout = { 5, 0 };
+	struct timeval write_timeout = { st->config->ntripsrv_default_write_timeout, 0 };
+
+	ntrip_log(st, LOG_INFO, "WebSocket close, code %d", code);
+	ntripws_control_header(frame, NTRIPWS_OP_CLOSE, 2);
+	frame[2] = code >> 8;
+	frame[3] = code & 0xff;
+	if (evbuffer_add(bufferevent_get_output(st->bev), frame, sizeof frame) < 0) {
+		ntrip_set_state(st, NTRIP_FORCE_CLOSE);
+		return;
+	}
+	st->sent_bytes += sizeof frame;
+	atomic_store_explicit(&st->ws, WS_CLOSING, memory_order_release);
+	bufferevent_set_timeouts(st->bev, &read_timeout, &write_timeout);
+	ntrip_set_state(st, NTRIP_WAIT_CLOSE);
+}
+
+/*
+ * Process the frames received from a WebSocket client.
+ *
+ * A frame is only processed once it is entirely in the input buffer, which is why
+ * no parsing state needs to be kept: the header is checked as soon as it is
+ * complete, so the input buffer never holds more than a header and NTRIPWS_MAX_MESSAGE bytes
+ * of an incomplete frame.
+ *
+ * Messages are GGA sentences; anything else is ignored, as for a regular NTRIP client.
  *
  * Required lock: ntrip_state
  */
 int ntripws_input(struct ntrip_state *st) {
-	evbuffer_drain(st->input, evbuffer_get_length(st->input));
+	struct evbuffer *input = st->input;
+	struct evbuffer *output = bufferevent_get_output(st->bev);
+	struct ntripws_frame f;
+	char msg[NTRIPWS_MAX_MESSAGE+1];
+	unsigned short code;
+	size_t avail;
+
+	while (atomic_load_explicit(&st->ws, memory_order_acquire) == WS_OPEN && (avail = evbuffer_get_length(input)) > 0) {
+		const unsigned char *p = evbuffer_pullup(input, avail < NTRIPWS_MAX_HEADER ? avail : NTRIPWS_MAX_HEADER);
+		if (p == NULL) {
+			ntripws_close(st, NTRIPWS_CLOSE_INTERNAL);
+			break;
+		}
+		int r = ntripws_parse_header(p, avail, &f, &code);
+		if (r == NTRIPWS_PARSE_ERROR) {
+			ntripws_close(st, code);
+			break;
+		}
+		if (r == NTRIPWS_PARSE_NEED_MORE || avail < f.hdrlen + f.len)
+			break;
+
+		p = evbuffer_pullup(input, f.hdrlen + f.len);
+		if (p == NULL) {
+			ntripws_close(st, NTRIPWS_CLOSE_INTERNAL);
+			break;
+		}
+		ntripws_unmask(msg, p + f.hdrlen, f.len, f.mask);
+		msg[f.len] = '\0';
+		st->received_bytes += f.hdrlen + f.len;
+
+		/*
+		 * Don't answer, and don't wait to be asked twice, if the client doesn't read:
+		 * the replies would accumulate in the output buffer.
+		 */
+		if (evbuffer_get_length(output) > st->config->backlog_evbuffer) {
+			ntrip_log(st, LOG_NOTICE, "WebSocket client not reading, dropping");
+			ntrip_set_state(st, NTRIP_FORCE_CLOSE);
+			break;
+		}
+
+		switch (f.opcode) {
+		case NTRIPWS_OP_TEXT:
+		case NTRIPWS_OP_BINARY:
+			if (!ntripws_text_valid(msg, f.len)) {
+				ntripws_close(st, NTRIPWS_CLOSE_BAD_DATA);
+				return 0;
+			}
+			/* Drop the end of line, if any */
+			size_t msglen = f.len;
+			while (msglen > 0 && (msg[msglen-1] == '\r' || msg[msglen-1] == '\n'))
+				msg[--msglen] = '\0';
+			/* Never log what the client sent: it may be anything. */
+			if (ntripsrv_handle_gga(st, msg) < 0)
+				ntrip_log(st, LOG_DEBUG, "BAD GGA, %zu bytes", msglen);
+			break;
+		case NTRIPWS_OP_PING: {
+			unsigned char pong[2 + NTRIPWS_MAX_CONTROL];
+			size_t hlen = ntripws_control_header(pong, NTRIPWS_OP_PONG, f.len);
+			memcpy(pong + hlen, msg, f.len);
+			if (evbuffer_add(output, pong, hlen + f.len) < 0) {
+				ntripws_close(st, NTRIPWS_CLOSE_INTERNAL);
+				return 0;
+			}
+			st->sent_bytes += hlen + f.len;
+			break;
+		}
+		case NTRIPWS_OP_PONG:
+			break;
+		case NTRIPWS_OP_CLOSE:
+			if (f.len == 0)
+				code = NTRIPWS_CLOSE_NORMAL;
+			else if (f.len == 1)
+				code = NTRIPWS_CLOSE_PROTOCOL;
+			else {
+				code = (unsigned char)msg[0] << 8 | (unsigned char)msg[1];
+				/* The reason, if any, is not sent back */
+				if (!ntripws_close_code_valid(code))
+					code = NTRIPWS_CLOSE_PROTOCOL;
+			}
+			ntripws_close(st, code);
+			return 0;
+		}
+		evbuffer_drain(input, f.hdrlen + f.len);
+	}
 	return 0;
 }
