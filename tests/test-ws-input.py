@@ -141,6 +141,9 @@ for payload in [b"", b"a", b"x" * 125, bytes(range(100))]:
 for what, payload, expected in [
     ("empty", b"", 1000),
     ("normal with reason", struct.pack('!H', 1000) + b"bye", 1000),
+    ("reason in UTF-8", struct.pack('!H', 1000) + "bye \u00e9\u20ac".encode(), 1000),
+    ("reason not UTF-8", struct.pack('!H', 1000) + b"bye \xff\xfe", 1007),
+    ("reason overlong UTF-8", struct.pack('!H', 1000) + b"\xc0\x80", 1007),
     ("going away", struct.pack('!H', 1001), 1001),
     ("application code", struct.pack('!H', 3000), 3000),
     ("one byte", b"\x03", 1002)] + [
