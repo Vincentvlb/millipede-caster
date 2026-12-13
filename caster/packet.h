@@ -3,6 +3,7 @@
 
 #include <assert.h>
 #include <stdatomic.h>
+#include <stdint.h>
 
 #include "conf.h"
 #include "refcnt.h"
@@ -22,7 +23,13 @@ enum packet_state {
 struct packet {
 	REFCNT;
 	enum packet_state rtcm_state;
-	size_t datalen;
+	uint32_t datalen;
+	/*
+	 * Room for the header of a WebSocket binary frame, filled by packet_new().
+	 * It ends right before data[], so that the header and the payload
+	 * are contiguous and sent as a single buffer: see ntripws_packet_send().
+	 */
+	unsigned char wshdr[4];
 	unsigned char data[];
 };
 
