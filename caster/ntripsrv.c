@@ -40,6 +40,7 @@ static struct httpcode httpcodes[] = {
 	{409, "Conflict"},
 	{413, "Content Too Large"},
 	{415, "Unsupported Media Type"},
+	{408, "Request Timeout"},
 	{431, "Request Header Fields Too Large"},
 	{500, "Internal Server Error"},
 	{501, "Not Implemented"},
@@ -415,6 +416,21 @@ void ntripsrv_readcb(struct bufferevent *bev, void *arg) {
 	if (st->chunk_state == CHUNK_END && evbuffer_get_length(st->input) == 0) {
 		ntrip_set_state(st, NTRIP_FORCE_CLOSE);
 		err = 1;
+	}
+
+	/*
+	 * The read timeout only detects a silent client: a client which sends a few bytes
+	 * from time to time could keep a connection open for ever without finishing its request.
+	 * Limit the total time taken to receive the request line and the headers.
+	 */
+	if (config->http_header_timeout > 0 && (ntrip_get_state(st) == NTRIP_WAIT_HTTP_METHOD || ntrip_get_state(st) == NTRIP_WAIT_HTTP_HEADER)) {
+		uint32_t now = (uint32_t)time(NULL);
+		if (st->header_start == 0)
+			st->header_start = now;
+		else if (now - st->header_start >= (uint32_t)config->http_header_timeout) {
+			ntrip_log(st, LOG_NOTICE, "Request header not received within %d s", config->http_header_timeout);
+			err = 408;
+		}
 	}
 
 	while (!err && ntrip_get_state(st) != NTRIP_WAIT_CLOSE && (waiting_len = evbuffer_get_length(st->input)) > 0) {
@@ -852,6 +868,10 @@ void ntripsrv_readcb(struct bufferevent *bev, void *arg) {
 	}
 	if (line)
 		free(line);
+
+	/* Start the clock again for the next request, unless one is partially received */
+	if (ntrip_get_state(st) != NTRIP_WAIT_HTTP_HEADER && (ntrip_get_state(st) != NTRIP_WAIT_HTTP_METHOD || evbuffer_get_length(st->input) == 0))
+		st->header_start = 0;
 
 	if (err) {
 		if (err == 401 && st->client_version == 1 && method_post_source)

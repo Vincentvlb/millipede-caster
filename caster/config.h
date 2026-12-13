@@ -249,6 +249,8 @@ struct config {
 
 	/* Maximal size of received HTTP header line */
 	size_t http_header_max_size;
+	/* Maximal time to receive the request line and the headers, in seconds, 0 for no limit */
+	int http_header_timeout;
 	/* Maximal size of received content length */
 	size_t http_content_length_max;
 

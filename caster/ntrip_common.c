@@ -44,6 +44,7 @@ struct ntrip_state *ntrip_new(struct caster_state *caster, struct bufferevent *b
 	}
 
 	gettimeofday(&this->start, NULL);
+	this->header_start = 0;
 	this->received_bytes = 0;
 	this->sent_bytes = 0;
 

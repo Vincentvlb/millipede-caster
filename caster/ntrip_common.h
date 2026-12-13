@@ -83,6 +83,7 @@ struct ntrip_state {
 
 	struct caster_state *caster;
 	_Atomic enum ntrip_session_state state;
+	uint32_t header_start;	// seconds (time(NULL), truncated) when the request being read started, 0 if none
 	long long id;		// Unique id for external reference; must not wrap
 	const char *type;
 	struct timeval start;	// time the connection was established
