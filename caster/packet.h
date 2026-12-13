@@ -27,7 +27,7 @@ struct packet {
 	/*
 	 * Room for the header of a WebSocket binary frame, filled by packet_new().
 	 * It ends right before data[], so that the header and the payload
-	 * are contiguous and sent as a single buffer: see ntripws_packet_send().
+	 * are contiguous and sent as a single buffer: see packet_send_ws().
 	 */
 	unsigned char wshdr[4];
 	unsigned char data[];
