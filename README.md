@@ -111,7 +111,7 @@ The listener is meant for web pages and only serves:
  * `GET /`: the sourcetable, as plain HTTP (a web page of another origin can't read it, as the caster doesn't send CORS headers),
  * `GET /<mountpoint>` with a WebSocket upgrade request.
 
-Other requests are refused: `/adm` and web roots (404), `POST` and `SOURCE` (405), a mountpoint without `Upgrade` (426). Use a regular listener for NTRIP clients and sources.
+Other requests are refused: `/adm/` (404), `POST` and `SOURCE` (405), and anything else without an `Upgrade` header (426). Web roots are not served. Use a regular listener for NTRIP clients and sources.
 
 A client connects to `ws://host:2102/MOUNTPOINT` (the `ntrip` subprotocol is accepted but not required). `examples/websocket-client.html` is a minimal client.
 
@@ -120,7 +120,7 @@ A client connects to `ws://host:2102/MOUNTPOINT` (the `ntrip` subprotocol is acc
  * **Authentication**: like regular NTRIP clients, WebSocket clients are not authenticated. An `Authorization` header is ignored, and so is any message which is not a GGA sentence.
  * **Origin**: `websocket_allowed_origins` is an optional list of accepted `Origin` header values (`https://app.example.com`, with scheme and port). Other origins get a 403 reply. Clients that don't send an `Origin` header (non-browser clients) are accepted. `Origin: null`, sent by some browsers for local files and sandboxed pages, is not in the list and is refused too when the list is not empty. This only is a convenience filter: it doesn't protect anything against non-browser clients.
  * **Limits**: messages sent by clients are limited to 512 bytes (text, or binary with printable ASCII only), control frames to 125. The connection is closed with code 1002 (protocol error: unmasked frame, unknown opcode...), 1003 (fragmented message), 1007 (message with other characters than printable ASCII) or 1009 (message too big). Fragmented messages, compression (permessage-deflate) and other extensions are not supported. The server never sends pings: use `idle_max_delay` and your own application timeouts.
- * **Connection**: the usual limits apply (quotas by IP address, `http_header_max_size`, timeouts). The WebSocket handshake has no timeout of its own: put a TLS proxy with handshake timeouts in front of a public listener.
+ * **Connection**: the usual limits apply (quotas by IP address, `http_header_max_size`, timeouts). The handshake is only bounded by the usual read (inactivity) timeout: put a TLS proxy with handshake timeouts in front of a public listener.
 
 Example, in a web page:
 
