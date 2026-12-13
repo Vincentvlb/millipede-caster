@@ -29,7 +29,6 @@ enum ntripws_opcode {
 
 /* Close status codes (RFC 6455 section 7.4.1) */
 #define NTRIPWS_CLOSE_NORMAL		1000
-#define NTRIPWS_CLOSE_GOING_AWAY	1001
 #define NTRIPWS_CLOSE_PROTOCOL		1002
 #define NTRIPWS_CLOSE_UNSUPPORTED	1003
 #define NTRIPWS_CLOSE_BAD_DATA		1007
