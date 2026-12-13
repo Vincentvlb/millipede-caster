@@ -441,9 +441,13 @@ class WSClient(object):
     self.sock = None
     self.status = None
     self.headers = {}
+    self.rcvbuf = None
   def connect(self):
     s = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
     s.settimeout(self.timeout)
+    if self.rcvbuf:
+      # Before connect(), so that the window announced to the server stays small
+      s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, self.rcvbuf)
     s.connect(self.host)
     if self.tls:
       ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)

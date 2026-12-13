@@ -220,26 +220,35 @@ for i in range(40):
 check(f == (10, b"ok"), "512 bytes binary message: %r" % (f,))
 c.close()
 
-# A burst of pings from a client which does not read. The mountpoint has no stream
-# (a quiet source), so only pongs flow back. The kernel buffers may absorb all of them,
-# in which case the connection stays up: what matters is that the caster is not
-# disturbed (checked below), and that this step ends on a fixed deadline.
+# A burst of pings from a client which does not read: the answers pile up (the client
+# announces a tiny receive window) and the caster drops it. The mountpoint has no stream
+# (a quiet source), so only pongs flow back. The step ends on a fixed deadline.
 quiet = testlib.open_source((HOST, PORT), "C77")
-c = ws("/C77")
-c.sock.settimeout(5)
+c = testlib.WSClient((HOST, WSPORT), timeout=5)
+c.rcvbuf = 2048
+c.connect()
+if c.request("/C77") != 101:
+  raise Exception("upgrade failed on /C77")
 ping = c.frame(9, b"p" * 125)
 deadline = time.time() + 20
+dropped = False
 try:
-  for i in range(4000):
-    c.sock.sendall(ping)
-except (BrokenPipeError, ConnectionResetError, socket.timeout):
+  while time.time() < deadline:
+    c.sock.sendall(ping * 100)
+except (BrokenPipeError, ConnectionResetError):
+  dropped = True
+except socket.timeout:
+  # The caster stopped reading: it is dropping us or is busy, it ends the same way
   pass
-while time.time() < deadline:
+while not dropped and time.time() < deadline:
   try:
     if not c.sock.recv(65536):
-      break
-  except (ConnectionResetError, socket.timeout):
+      dropped = True
+  except ConnectionResetError:
+    dropped = True
+  except socket.timeout:
     break
+check(dropped, "ping burst")
 c.close()
 quiet.close()
 
