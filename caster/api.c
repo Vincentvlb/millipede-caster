@@ -42,6 +42,9 @@ static json_object *api_ntrip_json(struct ntrip_state *st) {
 	json_object_object_add_ex(new_obj, "sent_bytes", sent_bytes, JSON_C_CONSTANT_NEW);
 	json_object_object_add_ex(new_obj, "type", json_object_new_string(st->type), JSON_C_CONSTANT_NEW);
 	json_object_object_add_ex(new_obj, "wildcard", json_object_new_boolean(st->wildcard), JSON_C_CONSTANT_NEW);
+	/* Only present on WebSocket sessions, like the other optional fields */
+	if (atomic_load(&st->ws) != WS_NONE)
+		json_object_object_add_ex(new_obj, "websocket", json_object_new_boolean(1), JSON_C_CONSTANT_NEW);
 	if (!strcmp(st->type, "source") || !strcmp(st->type, "source_fetcher"))
 		json_object_object_add_ex(new_obj, "mountpoint", json_object_new_string(st->mountpoint), JSON_C_CONSTANT_NEW);
 	else if (!strcmp(st->type, "client")) {
