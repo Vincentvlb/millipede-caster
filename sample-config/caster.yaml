@@ -143,3 +143,11 @@ backlog_evbuffer: 16384
 
 # admin user for the /adm section
 admin_user:	admin
+
+#
+# Maximal time (in seconds) to receive the request line and the headers of a
+# request, on all listeners. The read timeout only closes silent clients: this
+# one also closes clients which send a few bytes from time to time without
+# ever finishing their request. 0: no limit. Default: 30.
+#
+#http_header_timeout:	30

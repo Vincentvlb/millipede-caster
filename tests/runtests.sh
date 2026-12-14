@@ -219,6 +219,9 @@ for caster_args in "${CASTER_ARGS1}" "${CASTER_ARGS2}"; do
 	start ${type} ${caster_args} -c testconfig/caster9.yaml
 	run ${type} ${PID} test-syncer-node-reload.py
 
+	start ${type} ${caster_args} -c testconfig/caster13.yaml
+	run ${type} ${PID} test-header-timeout.py
+
     done
     echo FAILS $nfail
     totalfail=`expr $totalfail + $nfail`
